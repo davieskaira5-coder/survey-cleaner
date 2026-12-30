@@ -498,6 +498,8 @@ if st.session_state.get("file_id") != current_id:
     st.session_state["file_id"] = current_id
     st.session_state["rules"] = []
     st.session_state["model"] = None
+    st.session_state["report"] = []
+st.session_state.setdefault("report", [])
 rules = st.session_state["rules"]
 
 tab_clean, tab_review, tab_explore, tab_model, tab_report = st.tabs(

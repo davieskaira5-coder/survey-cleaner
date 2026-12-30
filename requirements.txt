@@ -1,0 +1,8 @@
+streamlit
+pandas
+openpyxl
+plotly
+statsmodels
+scipy
+matplotlib
+python-docx

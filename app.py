@@ -497,6 +497,7 @@ except Exception as error:
 if st.session_state.get("file_id") != current_id:
     st.session_state["file_id"] = current_id
     st.session_state["rules"] = []
+    st.session_state["model"] = None
 rules = st.session_state["rules"]
 
 tab_clean, tab_review, tab_explore, tab_model, tab_report = st.tabs(
@@ -682,7 +683,7 @@ with tab_model:
                     st.session_state["model"] = None
                     st.error(f"The model could not be estimated: {error}")
 
-            saved = st.session_state["model"]
+            saved = st.session_state.get("model")
             if saved and saved[0] == settings:
                 out = saved[1]
                 rows = f"Rows used: {out['n']} (left out because of missing answers: {out['dropped']})"

@@ -470,27 +470,33 @@ if guide.exists():
         st.markdown(guide.read_text(encoding="utf-8"))
 
 file = st.file_uploader("Upload survey data", type=["csv", "xlsx", "dta"])
-if file is None:
-    st.info("If this app is online, your file is sent to the server that runs it. "
-            "Do not upload real respondent data there. Use the copy on your own PC.")
+
+# 1-click button to load your built-in practice dataset
+if st.button("📂 Load Practice Survey Data (Demo)"):
+    st.session_state["use_demo"] = True
+
+if file is not None:
+    st.session_state["use_demo"] = False
+
+if file is None and not st.session_state.get("use_demo"):
+    st.info("Upload a file above, or click 'Load Practice Survey Data' to test the app immediately.")
     st.stop()
 
 try:
-    raw = load(file)
+    if file is not None:
+        raw = load(file)
+        current_id = (file.name, len(raw))
+    else:
+        demo_path = Path(__file__).with_name("practice_farmers.csv")
+        raw = pd.read_csv(demo_path)
+        current_id = ("practice_farmers.csv", len(raw))
 except Exception as error:
     st.error(f"Could not read this file: {error}")
     st.stop()
 
-# forget the number rules when a different file is uploaded
-if st.session_state.get("file_id") != (file.name, len(raw)):
-    # a new file starts clean: forget every choice made for the previous one
-    for key in list(st.session_state):
-        del st.session_state[key]
-    st.session_state["file_id"] = (file.name, len(raw))
+if st.session_state.get("file_id") != current_id:
+    st.session_state["file_id"] = current_id
     st.session_state["rules"] = []
-    st.session_state["report"] = []
-    st.session_state["extra"] = None
-    st.session_state["model"] = None
 rules = st.session_state["rules"]
 
 tab_clean, tab_review, tab_explore, tab_model, tab_report = st.tabs(

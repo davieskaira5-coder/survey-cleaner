@@ -4,11 +4,16 @@ It cleans survey data, shows summaries and charts, runs models and builds a Word
 
 ### Before you start
 - Use a **CSV, Excel (.xlsx) or Stata (.dta)** file. The first row must hold the column names, one row per respondent.
-- If you are using this app **online**, do not upload real respondent data.
+- **Online:** your file is sent to Streamlit's servers. Remove names, phone numbers, ID numbers and GPS locations first, and check that your consent form and supervisor allow it.
+- **Sensitive data:** use the app on your own Windows computer, so the data stays there:
+  1. Install [Python](https://www.python.org/downloads/) once. Tick **Add python.exe to PATH**.
+  2. [Download the app](https://github.com/davieskaira5-coder/survey-cleaner/archive/refs/heads/main.zip), then right-click the ZIP and choose **Extract All**.
+  3. Double-click **start.bat**. If Windows warns you, choose **More info**, then **Run anyway**, only if you downloaded it from this link.
 
 ### Steps
 1. **Upload** your file.
 2. **1. Clean:** tick the fixes you want. Tick spelling suggestions only if they are right.
+   - **Variable names (optional):** tick the box to shorten long question headers. Double-click a **new name** to change it, then press **Enter**. Download the **codebook** to keep the full questions, and the **.do** file if you use Stata.
 3. **2. Review and combine:** check unusual numbers against your questionnaires. Join small groups of answers.
 4. **3. Explore:** tables and charts. Press **Add to report** for the ones you want.
 5. **4. Model:** choose a method, your variables, then **Run**.

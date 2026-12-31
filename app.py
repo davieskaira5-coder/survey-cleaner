@@ -41,6 +41,25 @@ def valid_name(name):
             and name not in RESERVED and not name.startswith(META))
 
 
+def name_problem(name, used):
+    """Why a typed name cannot be used, in plain words. Empty text means it is fine."""
+    if not name:
+        return "it is empty"
+    if len(name) > 32:
+        return f"it has {len(name)} characters and the limit is 32"
+    if not re.fullmatch(r"[A-Za-z0-9_]+", name):
+        return "only letters, numbers, spaces and _ are allowed (no ? . / or brackets)"
+    if name[0].isdigit():
+        return "it starts with a number"
+    if name.startswith(META):
+        return "names starting with _, start or end are treated as system columns"
+    if name in RESERVED:
+        return "Stata keeps that word for itself"
+    if name.lower() in used:
+        return "another column already has that name"
+    return ""
+
+
 def short_names(columns):
     """Suggest a short, unique name for every column that is not already a good one."""
     taken, out = {str(c).lower() for c in columns if valid_name(str(c))}, {}
@@ -663,9 +682,11 @@ with tab_clean:
             mapping = {}
             used = {str(c).lower() for c in final.columns if c not in suggested}
             for (old, auto), typed in zip(suggested.items(), edited["new name"]):
-                new = str(typed or "").strip()
-                if not valid_name(new) or new.lower() in used:
-                    st.warning(f"'{new}' cannot be used (not allowed or repeated), so '{auto}' is kept.")
+                typed = str(typed or "").strip()
+                new = re.sub(r"[\s\-]+", "_", typed)  # "head age" becomes head_age
+                why = name_problem(new, used)
+                if why:
+                    st.warning(f"'{typed}' was not used because {why}. '{auto}' is kept.")
                     new = auto
                 base, i = new, 2
                 while new.lower() in used:

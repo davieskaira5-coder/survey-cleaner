@@ -29,6 +29,60 @@ heading.title("Survey Data Cleaning Studio: clean, explore, model")
 st.caption("You choose each fix. Every change is recorded in a log. Your original file is never changed.")
 
 
+# words that add little to a short variable name ("no" and "not" are kept on purpose)
+FILLER = set("a an the of to in on at for and or is are was were do does did you your have has had "
+             "how what which this that please".split())
+RESERVED = set("_all _b byte _coef _cons double float if in int long _n _pi _pred _rc _skip str strl using with".split())
+
+
+def valid_name(name):
+    """A name Stata accepts, and that this app will not mistake for a system column."""
+    return (bool(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,31}", name))
+            and name not in RESERVED and not name.startswith(META))
+
+
+def short_names(columns):
+    """Suggest a short, unique name for every column that is not already a good one."""
+    taken, out = {str(c).lower() for c in columns if valid_name(str(c))}, {}
+    for c in columns:
+        old = str(c)
+        if valid_name(old) or old.startswith(META):
+            continue
+        words = re.findall(r"[A-Za-z0-9]+", old.lower())
+        words = [w for w in words if w not in FILLER] or words or ["var"]
+        name = words[0]
+        for word in words[1:]:
+            if len(name) + len(word) + 1 > 32:
+                break
+            name += "_" + word
+        if not valid_name(name[:32]):
+            name = "q_" + name
+        name = name[:32].rstrip("_")
+        base, i = name, 2
+        while name.lower() in taken:
+            name = f"{base[:29]}_{i}"
+            i += 1
+        taken.add(name.lower())
+        out[c] = name
+    return out
+
+
+def stata_labels(labels):
+    lines = ["* Run this from the folder that holds cleaned_data.csv",
+             'import delimited "cleaned_data.csv", clear case(preserve) varnames(1) bindquote(strict)']
+    for name, question in labels.items():
+        text = " ".join(question.split()).replace('"', "'").replace("`", "'").replace("$", "")
+        lines.append(f'label variable {name} "{text[:80]}"')
+    return "\n".join(lines) + "\n"
+
+
+def show_questions(*columns):
+    labels = st.session_state.get("var_labels", {})
+    for c in columns:
+        if c in labels:
+            st.caption(f"{c} = {labels[c]}")
+
+
 def load(file):
     name = file.name.lower()
     if name.endswith(".csv"):
@@ -87,7 +141,7 @@ def clean(df, trim, empty, case, dupes):
         df = df.dropna(how="all").dropna(axis=1, how="all")
         if rows - len(df):
             log.append(f"Removed {rows - len(df)} empty rows")
-        gone = [str(c) for c in cols if c not in df.columns]
+        gone = [str(c) if len(str(c)) <= 35 else str(c)[:32] + "..." for c in cols if c not in df.columns]
         if gone:
             log.append("Removed empty columns: " + ", ".join(gone))
     if case:
@@ -364,10 +418,14 @@ def extra_models(df, method, changes):
         if not options:
             st.info(f"No suitable column for: {label}")
             return None
-        return st.selectbox(label, options, key=f"{method}|{key or label}")
+        value = st.selectbox(label, options, key=f"{method}|{key or label}")
+        show_questions(value)
+        return value
 
     def many(label, taken=()):
-        return st.multiselect(label, [c for c in usable if c not in taken], key=f"{method}|{label}")
+        values = st.multiselect(label, [c for c in usable if c not in taken], key=f"{method}|{label}")
+        show_questions(*values)
+        return values
 
     call, title = None, method
     if method == "Two-group tests":
@@ -377,6 +435,7 @@ def extra_models(df, method, changes):
             call = lambda: models.two_groups(df, y, g)
     elif method == "Correlation":
         cols = st.multiselect("Number columns", numbers, key=f"{method}|cols")
+        show_questions(*cols)
         kind = st.radio("Type", ["Pearson", "Spearman"], horizontal=True, key=f"{method}|type")
         call = lambda: models.correlation(df, cols, kind)
     elif method == "Multinomial logit":
@@ -495,6 +554,10 @@ except Exception as error:
     st.stop()
 
 if st.session_state.get("file_id") != current_id:
+    # a new file starts fresh: forget ticks, settings and results from the last one
+    for key in list(st.session_state):
+        if key != "use_demo":
+            del st.session_state[key]
     st.session_state["file_id"] = current_id
     st.session_state["rules"] = []
     st.session_state["model"] = None
@@ -586,6 +649,38 @@ with tab_review:
 final, rule_log = apply_rules(cleaned, rules)
 log = log + rule_log
 
+with tab_clean:
+    st.subheader("Variable names (optional)")
+    labels = {}
+    if st.checkbox("Shorten long question headers (32 characters or less, Stata-friendly)", key="fix_names"):
+        suggested = short_names(final.columns)
+        if not suggested:
+            st.write("Your column names are already short. Nothing to change.")
+        else:
+            st.caption("Edit any new name you do not like. Use letters, numbers and _ only.")
+            table = pd.DataFrame({"question": [str(c) for c in suggested], "new name": list(suggested.values())})
+            edited = st.data_editor(table, hide_index=True, disabled=["question"], key="rename_table")
+            mapping = {}
+            used = {str(c).lower() for c in final.columns if c not in suggested}
+            for (old, auto), typed in zip(suggested.items(), edited["new name"]):
+                new = str(typed or "").strip()
+                if not valid_name(new) or new.lower() in used:
+                    st.warning(f"'{new}' cannot be used (not allowed or repeated), so '{auto}' is kept.")
+                    new = auto
+                base, i = new, 2
+                while new.lower() in used:
+                    new = f"{base[:29]}_{i}"
+                    i += 1
+                used.add(new.lower())
+                mapping[old] = new
+            final = final.rename(columns=mapping)
+            labels = {new: str(old) for old, new in mapping.items()}
+            log += [f"Renamed column: {new} = {old}" for new, old in labels.items()]
+            codebook = pd.DataFrame({"name": list(labels), "question": list(labels.values())})
+            st.download_button("Download codebook", codebook.to_csv(index=False), "codebook.csv")
+            st.download_button("Download Stata labels (.do)", stata_labels(labels), "apply_labels.do")
+    st.session_state["var_labels"] = labels
+
 with tab_review:
     for line in rule_log:
         st.write("- " + line)
@@ -611,6 +706,7 @@ with tab_explore:
     if groups:
         st.subheader("Answer counts")
         g = st.selectbox("Question", groups)
+        show_questions(g)
         table = frequencies(final, g)
         st.dataframe(table, hide_index=True)
         if st.button("Add this table and chart to report"):
@@ -642,6 +738,7 @@ with tab_model:
         else:
             y = st.selectbox("Outcome (Y)", usable)
             xs = st.multiselect("Explanatory variables (X)", [c for c in usable if c != y])
+            show_questions(y, *xs)
             answers = list(final[y].dropna().unique())
             kind, event, order, use_log = None, None, None, False
             if len(answers) == 2:

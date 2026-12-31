@@ -23,6 +23,24 @@ from models import design
 
 st.set_page_config(page_title="Survey Studio", layout="wide",
                    page_icon=str(Path(__file__).with_name("icon.png")))
+# bigger text and easy-to-tap controls, on computers and phones
+st.markdown("""<style>
+html { font-size: 18px; }
+[data-testid="stCaptionContainer"] p { font-size: 0.95rem !important; }
+[data-testid="stCheckbox"] label { padding: 0.4rem 0; align-items: center; }
+[data-testid="stCheckbox"] label > span + div { transform: scale(1.4); margin-right: 0.6rem; }
+[data-testid="stRadio"] label { padding: 0.3rem 0; }
+.stButton button, .stDownloadButton button { min-height: 3rem; }
+[role="tablist"] { flex-wrap: wrap; }
+[role="tab"] { min-height: 3rem; }
+@media (max-width: 640px) {
+  h1 { font-size: 1.6rem !important; }
+  [data-testid="stCheckbox"] label { padding: 0.55rem 0; }
+  [data-testid="stCheckbox"] label > span + div { transform: scale(1.6); }
+  div[data-baseweb="select"] > div { min-height: 3rem; }
+  li[role="option"] { min-height: 3rem; }
+}
+</style>""", unsafe_allow_html=True)
 logo, heading = st.columns([1, 12], vertical_alignment="center")
 logo.image(str(Path(__file__).with_name("icon.png")), width=72)
 heading.title("Survey Data Cleaning Studio: clean, explore, model")
@@ -604,11 +622,15 @@ with tab_clean:
     found = pd.concat([spelling_suggestions(cleaned), similar_suggestions(cleaned)], ignore_index=True)
     if not found.empty:
         found = found.drop_duplicates(subset=["column", "found"])
-        st.caption("Tick the ones you agree with. You can also edit the 'change to' text.")
-        edited = st.data_editor(found, hide_index=True, disabled=["column", "found", "cells"])
-        for row in edited.to_dict("records"):
-            if row["apply"] and row["change to"]:
-                c, old, new = row["column"], row["found"], row["change to"]
+        st.caption("Tick the ones you agree with.")
+        # tick boxes, not a table: much easier to tap on a phone
+        for row in found.to_dict("records"):
+            c, old = row["column"], row["found"]
+            key = f"spell|{c}|{old}"
+            if st.checkbox(f"{c}: change '{old}' to '{row['change to']}' ({row['cells']} cells)", key=key):
+                new = st.text_input("Change to (you can edit)", row["change to"], key=key + "|to").strip()
+                if not new:
+                    continue
                 match = cleaned[c].map(lambda v: isinstance(v, str)
                                        and " ".join(v.split()).lower() == old.lower())
                 if match.any():

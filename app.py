@@ -49,7 +49,8 @@ st.caption("You choose each fix. Every change is recorded in a log. Your origina
 
 # words that add little to a short variable name ("no" and "not" are kept on purpose)
 FILLER = set("a an the of to in on at for and or is are was were do does did you your have has had "
-             "how what which this that please".split())
+             "how what which where when this that these please there any been being with from its it "
+             "usually currently receive enough during because household if yes".split())
 RESERVED = set("_all _b byte _coef _cons double float if in int long _n _pi _pred _rc _skip str strl using with".split())
 
 
@@ -78,15 +79,33 @@ def name_problem(name, used):
     return ""
 
 
+def key_words(text, most):
+    """The few words that carry the meaning of a question."""
+    text = re.sub(r"\([^)]*\)", " ", text.lower())  # drop notes in brackets
+    text = re.sub(r"select (all|one)( that apply)?|^\s*if (yes|no|other|so)\b", " ", text)
+    words = re.findall(r"[a-z0-9]+", text)
+    kept = [w for w in words if w not in FILLER] or words or ["var"]
+    short = kept[:most]
+    short += [w for w in kept[most:] if w in ("no", "not")][:1]  # never lose a "not"
+    return short
+
+
 def short_names(columns):
     """Suggest a short, unique name for every column that is not already a good one."""
+    columns = list(columns)
     taken, out = {str(c).lower() for c in columns if valid_name(str(c))}, {}
+    headers = {str(c): c for c in columns}
     for c in columns:
         old = str(c)
         if valid_name(old) or old.startswith(META):
             continue
-        words = re.findall(r"[A-Za-z0-9]+", old.lower())
-        words = [w for w in words if w not in FILLER] or words or ["var"]
+        # Kobo "select all that apply" columns look like: Question/Option
+        question, slash, option = old.partition("/")
+        if slash and question in headers:
+            parent = out.get(headers[question], question)
+            words = parent.split("_")[:2] + key_words(option, 2)
+        else:
+            words = key_words(old, 3)
         name = words[0]
         for word in words[1:]:
             if len(name) + len(word) + 1 > 32:

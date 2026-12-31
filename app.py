@@ -45,14 +45,7 @@ logo, heading = st.columns([1, 12], vertical_alignment="center")
 logo.image(str(Path(__file__).with_name("icon.png")), width=72)
 heading.title("Survey Data Cleaning Studio: clean, explore, model")
 st.caption("You choose each fix. Every change is recorded in a log. Your original file is never changed.")
-DOWNLOAD = "https://github.com/davieskaira5-coder/survey-cleaner/archive/refs/heads/main.zip"
-if re.search(r"//(localhost|127\.0\.0\.1)", str(st.context.url or "")):
-    st.success("Running on your own computer: your survey data stays on it.")
-else:
-    st.info("**Real respondent data? Protect it: use the app on your own computer.** "
-            f"[Download for Windows]({DOWNLOAD}), extract the ZIP, then double-click **start.bat** "
-            "(needs Python, installed once). The online version is for practice data, or data with "
-            "names, phone numbers, ID numbers and GPS removed.")
+
 
 
 # words that add little to a short variable name ("no" and "not" are kept on purpose)

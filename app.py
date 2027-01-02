@@ -145,6 +145,19 @@ def footer():
     st.caption("Built by Davies Deluxe Kaira, Agricultural Economics, LUANAR")
 
 
+def small_p(table):
+    """Show very small p-values as <0.001 instead of 0."""
+    if "p-value" in table:
+        table = table.copy()
+        table["p-value"] = table["p-value"].map(
+            lambda p: "" if pd.isna(p) else "<0.001" if p < 0.001 else f"{p:.4f}")
+    return table
+
+
+def small_p_text(line):
+    return re.sub(r"(\bp(?:-value)?) = 0\.000\d", r"\1 < 0.001", line)
+
+
 def load(file):
     name = file.name.lower()
     if name.endswith(".csv"):
@@ -567,7 +580,10 @@ def extra_models(df, method, changes):
     if st.button("Run", key="run_extra"):
         try:
             with st.spinner("Estimating..."):
-                st.session_state["extra"] = (settings, call())
+                found = call()
+                found["tables"] = [small_p(t) for t in found["tables"]]
+                found["lines"] = [small_p_text(line) for line in found["lines"]]
+                st.session_state["extra"] = (settings, found)
         except Exception as error:
             st.session_state["extra"] = None
             st.error(f"Could not run this: {error}")
@@ -840,12 +856,13 @@ with tab_model:
             if len(xs) == 1 and xs[0] not in numeric_columns(final):
                 result = compare_groups(final, y, xs[0])
                 if result:
-                    st.write("**Simple group comparison:** " + result)
+                    st.write("**Simple group comparison:** " + small_p_text(result))
 
             settings = (y, tuple(xs), kind, str(event), str(order), use_log, len(log))
             if kind and xs and st.button("Run model"):
                 try:
                     out = fit_model(final, y, xs, kind, event, order, use_log)
+                    out["table"] = small_p(out["table"])
                     st.session_state["model"] = (settings, out)
                 except Exception as error:
                     st.session_state["model"] = None
